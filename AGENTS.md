@@ -45,3 +45,14 @@ src/
 - Add `vitest` tests for anything in `gestures/`.
 - Handle camera permission denied / no camera gracefully with a clear on-screen message and fallback to keyboard mode.
 - Performance: the game loop must not block on detection; call `detectForVideo` at most once per new video frame.
+
+## Phase checklist
+- [x] Phase 1 — camera tracking, skeleton overlay, pure poses and debug HUD.
+- [x] Phase 1b — webcam-tested selector finger counts and caster palm push; keyboard fallback.
+- [x] Phase 2 — mirror battlefield, depth-based enemies/projectiles and aim assist; elemental weaknesses/statuses; health, mana, score and combos; waves and rotating-weakness Colossus; title/game/game-over flow; pause and missing-hand overlay; pooled effects; pure game-rule tests.
+- [ ] Phase 3 — pinch-drawn runes and spell crafting.
+- [ ] Phase 4 — sound, tutorial, calibration and optional voice incantations.
+- [ ] Phase 5 — highlights, deployment workflow and leaderboard.
+- [ ] Phase 6 — WebRTC duels.
+
+Phase 2 game rules live in `src/game/logic/` (no Phaser or DOM); rendering and input adapters live in `src/game/systems/` and `src/game/entities/`. Keep `Game.ts` as scene orchestration. Preserve the tested Phase 1b gesture logic. P/Esc pauses; the keyboard pinch-trail fallback is now T. D/M/H remain debug/mirror/hand swap.

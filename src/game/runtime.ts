@@ -5,4 +5,5 @@ export interface Runtime {
   tracker: HandTracker
   engine: GestureEngine
   keyboardMode: boolean
+  frameAt?: number
 }

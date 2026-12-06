@@ -1,59 +1,62 @@
-import Phaser from 'phaser'
-import type { CastEvent, Element } from '../gestures/controls'
+﻿import Phaser from 'phaser'
 import { ELEMENTS } from '../gestures/controls'
+import type { Element } from '../gestures/controls'
 import { ELEMENT_STYLE } from './palette'
 
-/** Local graphics only: ember, crystal, zigzag and angular stone silhouettes. */
 export function createSpellTextures(scene: Phaser.Scene): void {
-  const graphics = scene.make.graphics({ x: 0, y: 0 })
+  if (scene.textures.exists('orb')) return
+  const glow = scene.textures.createCanvas('orb', 64, 64)!
+  const gradient = glow.context.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gradient.addColorStop(0, '#ffffff'); gradient.addColorStop(0.18, '#ffffffcc'); gradient.addColorStop(1, '#ffffff00')
+  glow.context.fillStyle = gradient; glow.context.fillRect(0, 0, 64, 64); glow.refresh()
+  const g = scene.make.graphics({ x: 0, y: 0 })
   for (const element of ELEMENTS) {
-    graphics.clear().fillStyle(0xffffff)
-    if (element === 'fire') graphics.fillEllipse(16, 16, 13, 25).fillTriangle(10, 12, 18, 2, 22, 19)
-    if (element === 'ice') graphics.fillTriangle(16, 1, 8, 22, 16, 30).fillTriangle(16, 1, 24, 22, 16, 30)
-    if (element === 'lightning') {
-      graphics.lineStyle(4, 0xffffff).beginPath().moveTo(22, 2).lineTo(10, 13).lineTo(22, 16).lineTo(8, 30).strokePath()
-    }
-    if (element === 'earth') graphics.fillPoints([[7, 5], [23, 3], [30, 15], [22, 28], [5, 25], [2, 13]].map(([x, y]) => new Phaser.Math.Vector2(x, y)), true)
-    graphics.generateTexture(`spell-${element}`, 32, 32)
+    g.clear().fillStyle(0xffffff)
+    if (element === 'fire') g.fillEllipse(16, 18, 16, 23).fillTriangle(9, 16, 20, 1, 23, 23)
+    if (element === 'ice') g.fillTriangle(16, 1, 6, 17, 16, 31).fillTriangle(16, 1, 26, 17, 16, 31)
+    if (element === 'lightning') g.fillTriangle(21, 1, 6, 18, 19, 18).fillTriangle(13, 14, 26, 14, 9, 31)
+    if (element === 'earth') g.fillRect(5, 5, 22, 22)
+    g.generateTexture(`spell-${element}`, 32, 32)
   }
-  graphics.destroy()
+  g.destroy()
 }
 
+/** Bounded emitters and floating labels are reused for the whole run. */
 export class SpellEffects {
-  private readonly scene: Phaser.Scene
   private readonly emitters = new Map<Element, Phaser.GameObjects.Particles.ParticleEmitter>()
-
+  private readonly labels: { text: Phaser.GameObjects.Text; life: number; y: number }[]
+  private readonly arcs: { x: number; y: number; tx: number; ty: number; life: number }[] = []
+  private readonly lines: Phaser.GameObjects.Graphics
   constructor(scene: Phaser.Scene) {
-    this.scene = scene
     createSpellTextures(scene)
-    for (const element of ELEMENTS) {
-      this.emitters.set(element, scene.add.particles(0, 0, `spell-${element}`, {
-        emitting: false, tint: ELEMENT_STYLE[element].color,
-        lifespan: { min: 220, max: element === 'lightning' ? 340 : 650 },
-        speed: { min: 80, max: 240 },
-        gravityY: element === 'earth' ? 380 : element === 'fire' ? -100 : 0,
-        scale: { start: element === 'earth' ? 0.55 : 0.4, end: 0 },
-        rotate: { min: 0, max: 360 }, alpha: { start: 1, end: 0 },
-        blendMode: element === 'earth' ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD,
-      }).setDepth(4))
-    }
+    for (const element of ELEMENTS) this.emitters.set(element, scene.add.particles(0, 0, `spell-${element}`, {
+      emitting: false, maxParticles: 180, lifespan: { min: 200, max: 550 }, speed: { min: 30, max: 160 },
+      scale: { start: 0.32, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: ELEMENT_STYLE[element].color,
+      rotate: { min: 0, max: 360 }, blendMode: Phaser.BlendModes.ADD,
+    }).setDepth(150))
+    this.labels = Array.from({ length: 40 }, () => ({ text: scene.add.text(0, 0, '', { fontFamily: 'monospace', fontSize: '20px', stroke: '#0b0915', strokeThickness: 4 }).setOrigin(0.5).setDepth(160).setVisible(false), life: 0, y: 0 }))
+    this.lines = scene.add.graphics().setDepth(140)
   }
-
-  cast(event: CastEvent): void {
-    const scene = this.scene
-    const x = event.x * scene.scale.width
-    const y = event.y * scene.scale.height
-    const color = ELEMENT_STYLE[event.element].color
-    this.emitters.get(event.element)?.emitParticleAt(x, y, 16 + Math.round(event.strength * 16))
-    const glow = scene.add.image(0, 0, 'orb').setTint(color).setScale(1.5).setBlendMode(Phaser.BlendModes.ADD)
-    const core = scene.add.image(0, 0, `spell-${event.element}`).setTint(color).setScale(1.5)
-    const projectile = scene.add.container(x, y, [glow, core]).setDepth(3)
-    scene.tweens.add({
-      targets: projectile, x: scene.scale.width * 0.5, y: scene.scale.height * 0.38,
-      scale: 0.04, alpha: 0, duration: 850 - event.strength * 250, ease: 'Cubic.Out',
-      onComplete: () => projectile.destroy(),
-    })
-    scene.tweens.add({ targets: core, angle: event.element === 'lightning' ? 35 : 220, duration: 600 })
-    scene.cameras.main.shake(100, 0.0015 + event.strength * 0.001)
+  burst(x: number, y: number, element: Element, count = 12): void { this.emitters.get(element)?.emitParticleAt(x, y, count) }
+  text(x: number, y: number, message: string, color = 0xffffff): void {
+    const label = this.labels.find(item => item.life <= 0) ?? this.labels[0]
+    label.life = 1; label.y = y
+    label.text.setText(message).setColor(`#${color.toString(16).padStart(6, '0')}`).setPosition(x, y).setAlpha(1).setVisible(true)
+  }
+  chain(x: number, y: number, tx: number, ty: number): void { if (this.arcs.length < 24) this.arcs.push({ x, y, tx, ty, life: 0.18 }) }
+  pause(paused: boolean): void { for (const emitter of this.emitters.values()) emitter.active = !paused }
+  update(dt: number): void {
+    for (const label of this.labels) {
+      if (label.life <= 0) continue
+      label.life -= dt
+      label.text.setY(label.y - (1 - label.life) * 45).setAlpha(Math.max(0, label.life)).setVisible(label.life > 0)
+    }
+    this.lines.clear()
+    for (let i = this.arcs.length - 1; i >= 0; i--) {
+      const arc = this.arcs[i]; arc.life -= dt
+      if (arc.life <= 0) { this.arcs.splice(i, 1); continue }
+      this.lines.lineStyle(3, 0xffe354, arc.life / 0.18).beginPath().moveTo(arc.x, arc.y)
+        .lineTo((arc.x + arc.tx) / 2 + 14, (arc.y + arc.ty) / 2 - 12).lineTo(arc.tx, arc.ty).strokePath()
+    }
   }
 }

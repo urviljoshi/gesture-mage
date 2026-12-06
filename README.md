@@ -1,6 +1,6 @@
-# Gesture Mage
+﻿# Gesture Mage
 
-A browser mage playground controlled by real hand gestures. Phase 1b separates element selection from attacking: count fingers on your off hand, then push your casting palm toward the camera. Includes a mirrored webcam battlefield, hand skeletons, elemental projectiles, and glowing pinch trails. Keyboard and mouse provide a full fallback.
+A browser survival game played with real hand gestures. Your mirrored webcam is a portal battlefield: elemental enemies emerge from the distance, and spells fly from your palm into the screen. Phases 1, 1b and 2 are implemented. All graphics are generated locally; keyboard and mouse provide a complete fallback.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173** and allow camera access, or select **Use keyboard & mouse** / press **K**. Camera permission denied, missing hardware, and model initialization failures display a message and enter keyboard mode automatically. Camera access requires localhost or HTTPS.
+Open **http://localhost:5173**, allow the camera, then push your casting palm to begin. **Space**, click, or **K** starts keyboard play. Camera permission denial, missing hardware, and model failures display a message and enable fallback. Camera access requires localhost or HTTPS. If setup was skipped or failed, reload to try again.
 
 ```sh
 npm test
@@ -19,41 +19,71 @@ npm run build
 npm run preview
 ```
 
-`npm install`, `npm run dev`, and `npm run build` copy MediaPipe's WASM files into `public/mediapipe/` automatically. The hand model lives in `public/models/hand_landmarker.task`. Deploy `dist/` to a static host such as GitHub Pages; Vite uses `base: './'` for sub-path hosting.
+Install, dev and build copy MediaPipe WASM to `public/mediapipe/`. The model is vendored at `public/models/hand_landmarker.task`. Deploy `dist/` to a static host; Vite uses `base: './'` for GitHub Pages sub-paths. No runtime CDN dependencies.
+
+## Gameplay
+
+Protect the portal for as many waves as possible. Enemies grow larger and clearer as they approach; an enemy reaching you deals damage and disappears. Aim your palm into its lane: shots converge toward the portal above center and bend gently toward nearby enemies. A hit requires both screen overlap and matching depth, so spells cannot hit through the entire battlefield at once.
+
+The small icon above each enemy shows **which element to cast**. Weakness deals **×2 damage**, the same element deals **×0.25**, and other elements deal normal damage. Weakness hits show a colored **WEAK!** damage number.
+
+| Enemy | Element | Weak to | HP / breach damage / points | Behavior |
+| --- | --- | --- | --- | --- |
+| Ember Imp | Fire | Ice | 46 / 10 / 100 | Basic approach |
+| Frost Wraith | Ice | Fire | 52 / 12 / 140 | Sideways drift |
+| Stone Golem | Earth | Lightning | 130 / 20 / 220 | Slow and tanky |
+| Storm Bat | Lightning | Earth | 38 / 8 / 130 | Fast, erratic flight |
+| Elemental Colossus | Fire body | Rotates | 650 / 45 / 1800 | Boss every fifth wave; summons minions |
+
+These are base stats. Speed increases 6.5% per wave (capped at ×2.3); HP increases 6% per wave after wave 4. Regular waves contain `4 + 2 × wave` enemies, capped at 40 total, with at most 30 alive. Wave 1 introduces imps, wave 2 wraiths, wave 3 bats, and wave 4 golems. Spawns start 1.21 seconds apart and accelerate to a 0.45-second floor. Each wave starts after a **3-second breather**, including the first. The boss replaces the normal wave roster, summons one imp or bat every **6 seconds**, and changes weakness every **4 seconds** (fire → ice → lightning → earth). Its aura and icon show the current weakness; the aura pulses during the final second before a change. Its weakness takes priority over same-element resistance.
+
+- **Health:** 100. Breaches flash red, shake the screen, and reset your combo.
+- **Mana:** 100 maximum, **12 per cast**, regenerating **15/second**, including breathers. An unaffordable cast produces a puff and “No mana” without a projectile.
+- **Base spell damage:** 26, independent of push strength. Strength changes projectile travel speed, keeping camera and keyboard damage equal.
+- **Fire:** burns for 3 seconds at 20% of the adjusted hit damage per second. Refreshes rather than stacks; burn kills retain the original hit's weakness credit.
+- **Ice:** 50% slow for 2 seconds, with a blue tint. Reapplication refreshes the duration.
+- **Lightning:** chains once to up to two nearby enemies for half base damage each, applying each target's own resistance/weakness. Chains do not recursively chain.
+- **Earth:** pushes enemies back by 0.18 depth, clamped to the far plane.
+- **Score:** the first weakness kill earns ×2, consecutive weakness kills grow to **×5**. A non-weakness kill or taking damage resets to ×1. The resulting multiplier applies to that kill.
+
+Game Over shows score, wave reached and the best score stored in this browser. Push, Space or click to play again. Disabled browser storage does not prevent playing.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| Selector hand: 1 finger / **1** | Select fire |
-| Selector hand: 2 fingers / **2** | Select ice |
-| Selector hand: 3 fingers / **3** | Select lightning |
-| Selector hand: 4 fingers / **4** | Select earth |
-| Selector hand: 0 fingers (fist) | Keep the selected element |
-| Caster hand: push an open palm toward the camera | Cast the selected element from your palm |
-| Mouse movement | Position the caster palm in keyboard mode |
-| **Space** or left click | Cast once; holding does not repeat |
-| **H** | Swap selector/caster hands; current mapping is always shown in the HUD |
-| Pinch / hold **P** while moving the mouse | Draw a glowing trail (does not cast or select an element) |
-| **K** | Switch keyboard / camera input when tracking is running; skip camera setup on the title screen |
-| **M** | Toggle webcam background (tracking continues) |
-| **D** | Toggle skeletons and debug HUD: FPS, detection time, poses, pinch distance, selector count, caster palm size/growth rate, push armed state and cooldown |
+| Selector hand: 1 / 2 / 3 / 4 fingers | Fire / ice / lightning / earth |
+| **1 / 2 / 3 / 4** | Select the same elements; enter keyboard mode |
+| Selector fist (0 fingers) | Keep the selected element |
+| Caster: push an open palm toward the camera | Cast from your palm; begin/restart on menus |
+| Mouse movement | Aim in keyboard mode |
+| **Space** or left click | Begin / cast once / restart; holding does not repeat |
+| **H** | Swap selector and caster hands |
+| **P** or **Esc** | Pause / resume |
+| Pinch / hold **T** while moving the mouse | Draw a glowing trail; no combat effect |
+| **K** | Switch keyboard / camera input if tracking is running; skip setup on the title screen |
+| **M** | Toggle the mirrored webcam background; tracking continues |
+| **D** | Toggle skeletons and debug HUD (FPS, detection, finger count, palm growth, push readiness) |
 
-By default, your **left hand selects** and your **right hand casts**; **H** reverses these roles. Count only index/middle/ring/pinky: any combination counts, and the thumb is ignored. Hold a count for **150 ms** to change element. The initial element is fire. Selection never attacks. With just one hand visible, either hand becomes the caster and the last element stays selected. A colored ring and name mark the selector; a pulsing orb marks the caster. The corner badge always shows the current element.
+Default roles: **left selects, right casts**. The HUD shows the current mapping. Count index/middle/ring/pinky only; the thumb is ignored. Hold a count for **150 ms**. With one hand visible, either hand becomes the caster and the current element is retained. A ring marks the selector and a smaller reticle marks the caster.
 
-Keep the whole palm visible. Push detection measures normalized image-space palm length (the larger of wrist-to-middle-knuckle length and index-to-pinky knuckle width). An open palm must grow by **at least 18% over 40–180 ms**. After casting, wait **350 ms** and either return within **6%** of the starting size or settle within **4%** of a fixed size for **220 ms**. A fresh push is then required. Strength is fractional growth per second divided by **4**, clamped to 0–1. These defaults live in `src/gestures/pushDetector.ts`; selector debounce is in `src/gestures/controls.ts`. Wrist-relative z is not used as camera depth. Projectiles shrink and fade toward a point above center, with fire embers, ice shards, lightning flashes, or rock chunks.
+Push detection is unchanged from webcam-tested Phase 1b: palm growth **18% over 40–180 ms**, **350 ms cooldown**, then return within **6%** of the starting size or settle within **4%** for **220 ms**. Keyboard casts share the cooldown and use strength 0.65. Number keys, Space, click and T enter keyboard mode; K returns to a running camera.
 
-Number keys, **Space**, left click, and **P** enter keyboard mode automatically. **K** returns to the camera if tracking is running. Keyboard casts use the same 350 ms cooldown and fixed strength 0.65. If camera setup was skipped or failed, reload to try it again. Left and right skeletons use cyan and lavender; spell colors now indicate the selected element, independently of pose.
+In camera mode, losing all hands for **3 seconds** pauses with “Show your hands.” Returning a hand resumes; K switches to fallback. Manual pause remains until P/Esc even if hands return. Losing window focus also pauses. Pauses freeze movement, status timers, boss rotation, waves, mana and combat effects.
 
-Handedness follows the installed Tasks Vision 1.3 API: labels describe the player's anatomical hands for unmirrored input. The worker receives unflipped camera frames; only the displayed webcam and engine output positions are mirrored. This is documented at the worker's label assignment and in the [Hand Landmarker documentation](https://developers.google.com/mediapipe/solutions/vision/hand_landmarker). Check the HUD labels with your own camera; **H** also accommodates an input source that already mirrors frames.
+Handedness follows Tasks Vision's anatomical labels for unmirrored input. The worker receives unflipped camera frames; `GestureEngine` alone mirrors landmark positions, and the displayed webcam uses the same full-window mapping. H accommodates swapped roles or an already mirrored source.
 
 ## Architecture and privacy
 
-- `src/tracking/`: owns the webcam and a dedicated MediaPipe worker. GPU inference falls back to CPU; only one new video frame is processed at a time, keeping inference off the rendering thread.
-- `src/gestures/`: pure TypeScript pose geometry, finger counting, debounce, pinch hysteresis, bounded push history, and hand-role controls. `GestureEngine.controls.onEvent` emits `elementChange` and `cast { element, x, y, strength }` with timestamps; existing pose/pinch events remain available. Measurements use raw landmarks before the engine's single mirroring boundary (`screen x = 1 - camera x`); all visual positions are clamped to `[0, 1]`.
-- `src/game/scenes/`: Phaser boot screen and resizable playground. The video and landmark overlay share the same full-window mapping.
-- `src/debug/`: skeleton rendering and HUD formatting.
+- `src/tracking/`: webcam and a dedicated MediaPipe worker; GPU with CPU fallback, at most one inference per new video frame.
+- `src/gestures/`: unchanged, pure pose geometry, finger counts, debounce, pinch, palm-push detection and hand-role controls. The game consumes `GestureEngine` state and cast events.
+- `src/game/logic/`: framework-free damage/weakness, statuses, resources, scoring, wave generation/clock, boss rotation, projection, collision/aim assist and pause rules, covered by Vitest.
+- `src/game/scenes/`: title, game orchestration and game-over flow.
+- `src/game/systems/`: enemies, pooled projectiles, battlefield, input adapter, hand visuals, HUD and menus; `entities/` owns enemy rendering. Projectiles (32), particles (180 per element) and damage labels (40) are bounded reusable pools. Camera texture uploads happen only on new video frames.
+- `src/debug/`: skeleton and diagnostic formatting.
 
-Everything runs on-device. Webcam images are processed in your browser and are never uploaded or recorded. The model and WASM load from this site; there are no runtime CDN dependencies. Camera tracks and the worker are released when tracking stops or the page closes. **M** only hides the image; it does not turn off the camera.
+Video stays on-device and is never uploaded or recorded. Local camera tracks and the worker are released on stop/page close. M hides the image without turning off the camera. Rune recognition and later phases are not implemented.
 
-Synthetic tests cover poses, all 16 finger combinations, scale/rotation invariance, debounce, pinch hysteresis, fast pushes, slow approaches, jitter, cooldown/re-arm, hand loss, swapped roles, one-hand mode, fallback casting, and mirrored cast coordinates. Real webcam accuracy, lighting, handedness and push tuning still need testing on physical devices; this playground does not yet include enemies or rune recognition.
+`npm test` covers gesture/tracking regressions and pure game rules. Browser smoke checks cover fallback, real projectile collision, pause, no-mana feedback, boss rotation/minions, missing-hand pause, game over, restart, and desktop/mobile layouts. Real-camera gesture tuning is preserved; the new combat balance still benefits from playtesting on physical devices.
+
+The local headless check rendered 30 enemies at approximately 119 FPS in fallback mode. A separate synthetic-camera/MediaPipe check ran at approximately 42 FPS under headless software graphics. The 60 FPS webcam target needs validation on actual camera/GPU hardware; these measurements are not a hardware performance guarantee.
