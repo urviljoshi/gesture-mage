@@ -4,7 +4,8 @@ import type { GestureEvent } from './GestureEngine'
 import type { Hand, Handedness } from '../tracking/types'
 import type { Pose } from './poses'
 import { palmCenter } from './poses'
-import { poseFixture } from './fixtures'
+import { poseFixture, transformFixture } from './fixtures'
+import type { ControlEvent } from './controls'
 
 function hand(pose: Pose, handedness: Handedness = 'Right'): Hand {
   return { handedness, landmarks: poseFixture(pose), timestamp: 0 }
@@ -14,6 +15,42 @@ function feed(engine: GestureEngine, timestamp: number, ...hands: Hand[]): void 
 }
 
 describe('GestureEngine', () => {
+  it('selects independently and emits a cast at the mirrored palm before pose debounce', () => {
+    const engine = new GestureEngine()
+    const events: ControlEvent[] = []
+    engine.controls.onEvent(event => events.push(event))
+    feed(engine, 0, hand('victory', 'Left'), hand('fist'))
+    feed(engine, 150, hand('victory', 'Left'), hand('fist'))
+    expect(engine.controls.element).toBe('ice')
+    feed(engine, 180, hand('victory', 'Left'), hand('open_palm'))
+    const pushed = transformFixture(poseFixture('open_palm'), 1.2, 0, false)
+    feed(engine, 280, hand('victory', 'Left'), { ...hand('open_palm'), landmarks: pushed })
+    expect(engine.hands.find(h => h.handedness === 'Right')?.pose).toBe('fist')
+    const center = palmCenter(pushed)
+    expect(events.at(-1)).toMatchObject({ type: 'cast', element: 'ice', timestamp: 280 })
+    const cast = events.at(-1)
+    if (cast?.type !== 'cast') throw new Error('Expected cast')
+    expect(cast.x).toBeCloseTo(1 - center.x)
+    expect(cast.y).toBeCloseTo(center.y)
+    expect(cast.strength).toBeCloseTo(0.5)
+  })
+
+  it('retains selection and swapped mapping across fallback/reset without pose-driven casts', () => {
+    const engine = new GestureEngine()
+    const events: ControlEvent[] = []
+    engine.controls.onEvent(event => events.push(event))
+    engine.controls.selectElement('earth', 0)
+    engine.controls.setSwapHands(true)
+    engine.reset()
+    engine.feedFallback(0.2, 0.3, 'open_palm', false, 100)
+    engine.feedFallback(0.8, 0.7, 'fist', false, 200)
+    expect(engine.hands[0].handedness).toBe('Left')
+    expect(engine.controls.element).toBe('earth')
+    expect(events.map(e => e.type)).toEqual(['elementChange'])
+    engine.controls.cast(0.8, 0.7, 0.65, 200)
+    expect(events.at(-1)).toMatchObject({ type: 'cast', element: 'earth', x: 0.8, y: 0.7 })
+  })
+
   it('debounces independently by handedness, regardless of detection order', () => {
     const engine = new GestureEngine()
     feed(engine, 0, hand('fist', 'Left'), hand('point'))

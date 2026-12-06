@@ -2,8 +2,12 @@ import type { HandFrame, Handedness, Landmark } from '../tracking/types'
 import { classifyPose, palmCenter, pinchDistance, validLandmarks } from './poses'
 import type { Pose } from './poses'
 import { PinchHysteresis, PoseSmoother } from './smoothing'
+import { fingerCount } from './fingerCount'
+import { imagePalmSize } from './pushDetector'
+import { Controls } from './controls'
+import type { ControlHand } from './controls'
 
-export interface GestureState {
+export interface GestureState extends ControlHand {
   readonly handedness: Handedness
   readonly pose: Pose
   readonly pinching: boolean
@@ -32,6 +36,7 @@ function screenPoint(point: Landmark): Landmark {
 }
 
 export class GestureEngine {
+  readonly controls = new Controls()
   private histories = new Map<Handedness, HandHistory>()
   private listeners = new Set<(event: GestureEvent) => void>()
   private lastTimestamp = -Infinity
@@ -59,7 +64,7 @@ export class GestureEngine {
   }
 
   feed(frame: HandFrame): void {
-    if (frame.timestamp < this.lastTimestamp) return
+    if (frame.timestamp <= this.lastTimestamp) return
     this.lastTimestamp = frame.timestamp
     this.detectionMs = frame.detectionMs
     const seen = new Set<Handedness>()
@@ -73,6 +78,10 @@ export class GestureEngine {
       const rawPose = classifyPose(hand.landmarks)
       const next: GestureState = {
         handedness: hand.handedness,
+        fingerCount: fingerCount(hand.landmarks),
+        palmSize: imagePalmSize(hand.landmarks),
+        // Pose debounce would consume the push window; use instantaneous openness.
+        openPalm: rawPose === 'open_palm' && !pinching,
         pose: history.smoother.update(pinching ? 'pinch' : rawPose, frame.timestamp),
         pinching, pinchDistance: distance,
         indexTip: screenPoint(hand.landmarks[8]),
@@ -91,6 +100,7 @@ export class GestureEngine {
       }
     }
     this.hands = output
+    this.controls.update(output, frame.timestamp)
   }
 
   private end(state: GestureState, timestamp: number): void {
@@ -104,6 +114,7 @@ export class GestureEngine {
     this.hands = []
     this.lastTimestamp = -Infinity
     this.detectionMs = 0
+    this.controls.resetTracking()
   }
 
   /** Keyboard adapter takes already-normalized screen coordinates; no DOM required. */
@@ -112,11 +123,13 @@ export class GestureEngine {
     this.lastTimestamp = timestamp
     const point = { x: clamp(x), y: clamp(y), z: 0 }
     const next: GestureState = {
-      handedness: 'Right', pose, pinching, pinchDistance: pinching ? 0 : 1,
+      handedness: this.controls.casterHand, pose, pinching, pinchDistance: pinching ? 0 : 1,
+      fingerCount: 0, palmSize: 0, openPalm: false,
       indexTip: point, palmCenter: point, landmarks: [],
     }
     this.transition(this.hands[0], next, timestamp)
     this.hands = [next]
     this.detectionMs = 0
+    this.controls.update(this.hands, timestamp)
   }
 }

@@ -38,7 +38,7 @@ function alignment(a: Landmark, b: Landmark, c: Landmark): number {
   return ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) + (b.z - a.z) * (c.z - b.z)) / length
 }
 
-function extended(points: readonly Landmark[], base: number, size: number): boolean {
+export function extended(points: readonly Landmark[], base: number, size: number): boolean {
   const [mcp, pip, dip, tip] = points.slice(base, base + 4)
   return alignment(mcp, pip, dip) > 0.45
     && alignment(pip, dip, tip) > 0.35

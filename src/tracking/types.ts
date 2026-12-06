@@ -7,6 +7,7 @@ export interface Landmark {
 export type Handedness = 'Left' | 'Right'
 
 export interface Hand {
+  /** Player's anatomical hand, independent of display mirroring. */
   readonly handedness: Handedness
   readonly landmarks: readonly Landmark[]
   readonly timestamp: number

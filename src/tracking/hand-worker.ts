@@ -29,6 +29,12 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           detectionMs: performance.now() - begin,
           hands: result.landmarks.map((landmarks, index) => ({
             landmarks, timestamp: message.timestamp,
+            // Tasks Vision 1.3 HandLandmarkerResult (vision.d.ts): Left/Right are
+            // the subject's hands for unmirrored input; mirrored input inverts them.
+            // HandTracker passes createImageBitmap(video) without flipping. Keep
+            // these anatomical labels; Game flips only the displayed webcam and
+            // GestureEngine mirrors positions, never labels. H swaps player roles.
+            // https://developers.google.com/mediapipe/solutions/vision/hand_landmarker
             handedness: result.handedness[index]?.[0]?.categoryName === 'Left' ? 'Left' : 'Right',
             confidence: result.handedness[index]?.[0]?.score ?? 0,
           })),

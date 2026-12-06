@@ -1,12 +1,8 @@
-import type { Pose } from '../gestures/poses'
+import type { Element } from '../gestures/controls'
 
-export const POSE_COLORS: Record<Pose, number> = {
-  fist: 0xff873c, open_palm: 0x64e5f5, victory: 0xffde6d,
-  rock: 0x9eae65, point: 0xf4f1ff, pinch: 0xbb83ff,
-  thumbs_up: 0x73e4aa, none: 0x8582a0,
-}
-
-export const POSE_NAMES: Record<Pose, string> = {
-  open_palm: 'Ice', fist: 'Fire', point: 'Focus', victory: 'Lightning',
-  pinch: 'Arcane', thumbs_up: 'Vitality', rock: 'Earth', none: 'Rest',
+export const ELEMENT_STYLE: Record<Element, { color: number; name: string; icon: string }> = {
+  fire: { color: 0xff792f, name: 'Fire', icon: '🔥' },
+  ice: { color: 0x66e9ff, name: 'Ice', icon: '❄' },
+  lightning: { color: 0xffe354, name: 'Lightning', icon: '⚡' },
+  earth: { color: 0xb58a59, name: 'Earth', icon: '◆' },
 }
